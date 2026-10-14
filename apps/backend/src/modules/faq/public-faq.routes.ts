@@ -9,6 +9,7 @@ import {
   searchPublicFaqs,
   trackPublicView,
   trackPublicReading,
+  getPublicKnowledgeMap,
 } from './public-faq.controller.js';
 import { optionalAuth } from '../../middleware/auth.js';
 import { programScope, enforceProgramMembership } from '../../middleware/programScope.js';
@@ -63,6 +64,7 @@ router.get('/category-top-faqs', readLimiter, ...scopeToOwnProgram, getCategoryT
 router.get('/categories', readLimiter, ...scopeToOwnProgram, getCategories);
 router.get('/search', searchLimiter, ...scopeToOwnProgram, searchPublicFaqs);
 router.get('/faqs/:id', readLimiter, getPublicFaqById);
+router.get('/knowledge-map', readLimiter, getPublicKnowledgeMap);
 
 router.post('/track-view', trackLimiter, trackPublicView);
 router.post('/track-reading', trackLimiter, trackPublicReading);
