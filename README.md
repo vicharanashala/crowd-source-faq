@@ -1,129 +1,337 @@
-# Crowd Source FAQ (Yaksha FAQ Portal)
+# VINS Community Platform
 
-Full-stack FAQ portal with semantic vector search, AI-powered community moderation, and an expert promotion layer. Built to handle 1 million registered users.
-
-GitHub: https://github.com/vicharanashala/crowd-source-faq
-Full reference: [`docs/`](docs/README.md) · [Contributing](./CONTRIBUTING.md) · [Code of Conduct](./CODE_OF_CONDUCT.md) · [License](./LICENSE)
-
----
-
-## Vision
-
-**Automate the FAQ lifecycle end-to-end. Zero people in the loop. Reduce the operational FAQ culture.**
-
-Every question a user has has been asked before — and most will be asked again. The right answer should be there before the user finishes typing. The platform achieves this through four zero-touch pillars:
-
-- **Zero-touch ingestion** — Zoom meetings, webhooks, and manual uploads feed the knowledge base without human scheduling, categorising, or approval.
-- **Zero-touch answering** — A 24-hour scheduler matches unanswered posts against the knowledge base; high-confidence matches auto-post, low-confidence escalate to humans.
-- **Zero-touch quality control** — Approved FAQs are re-evaluated every 6 hours; drift, contradictions, and staleness are detected and flagged automatically.
-- **Zero-touch user lifecycle** — Deletion is anonymisation, not destruction. Reputation, attribution, and audit history persist.
-
-The platform is the operator. People handle exceptions, not the steady state.
-
----
-
-## About
-
-Samagama (internally "Yaksha FAQ Portal") turns an organisation's accumulated conversations into a searchable, self-maintaining FAQ. It combines hybrid vector + keyword search with a community Q&A board and a fully automated ingestion pipeline that pulls transcripts from Zoom, extracts Q&A with AI, and indexes them for retrieval in seconds.
-
-Built for organisations whose community generates more questions than a human team can answer — student cohorts, open-source projects, internal forums, customer-success communities. Target scale: 1 million registered users with constant conversational input.
-
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the architecture deep-dive and [docs/PIPELINES.md](docs/PIPELINES.md) for pipeline internals.
+A full-stack community platform for the **Vicharanashala Internship (VINS)** programme at IIT Ropar. Built on the MERN stack with real-time features, AI integrations, and a liquid glass UI.
 
 ---
 
 ## Tech Stack
 
-| Layer | Technologies |
-|---|---|
-| Frontend | React 18, Vite, TypeScript, Tailwind CSS, Framer Motion, Axios, Recharts, React Router 6, Vitest |
-| Backend | Node.js, Express 4, TypeScript (ESM), Mongoose 8, JWT, bcryptjs, Helmet, CORS, Morgan, Multer, Zod, express-rate-limit, dotenv, OpenAI SDK, Vitest |
-| Database & Storage | MongoDB Atlas (with Vector Search), Upstash Redis (optional), LRU cache, Cloudinary |
-| Search & AI | Xenova/transformers (768-dim local embeddings), Atlas Vector Search, $text search, Reciprocal Rank Fusion |
-| AI Providers | Anthropic, OpenAI, XAI, MiniMax (per-pipeline configurable) |
-| DevOps | Sentry, Ngrok (local webhook tunnel), Twilio (SMS), SMTP, Vitest |
+- **Backend:** Node.js + Express 5, port 5000
+- **Frontend:** React 18 + Vite + Tailwind CSS, port 5173
+- **Database:** MongoDB Atlas
+- **AI:** OpenRouter API (Yaksha chatbot, duplicate detection, sentiment analysis, search clustering)
+- **Realtime:** Socket.io 4 (JWT-authenticated)
+- **Auth:** JWT in httpOnly cookies + refresh token rotation + CSRF double-submit
 
 ---
 
-## Quick Start
+## Getting Started
 
 ```bash
-./run.sh        # Full-stack runner: env setup, ngrok, backend + frontend
+# One-time: seed admin user + FAQ data
+npm run seed
+
+# Start both backend and frontend
+npm run dev     # backend: http://localhost:5000 · frontend: http://localhost:5173
 ```
 
-`run.sh` prompts for `MONGODB_URI` and `JWT_SECRET` on first run, then saves them to `apps/backend/.env.local`. The script will not overwrite existing values. Session logs are written to `logs/session_*.txt`.
-
----
-
-## Key Features
-
-Eight flagship capabilities define this platform:
-
-- **Zoom transcript ingestion with per-user OAuth** — Each user connects their own Zoom account via OAuth. Webhook-fired downloads parse VTT transcripts, extract Q&A pairs via AI, and dual-publish: `ZoomInsight` (admin-reviewed) and `TranscriptKnowledge` (auto-approved, immediately vector-searchable). Includes retry + dead-letter queue for failed meetings and admin backfill for historical meetings. See [docs/PIPELINES.md#4-zoom-ingestion-pipeline](docs/PIPELINES.md).
-- **AI auto-answer pipeline for community posts** — A scheduler (every 24h) — and a one-click **Run AI** button in the admin dashboard — finds unanswered posts and searches **all three knowledge sources in parallel** (FAQ + Community Q&A + Transcript Knowledge). Best match above ≥0.85 confidence auto-posts; 0.60–0.84 queues for human review; below 0.60 (or sensitive content) escalates. When no direct match exists, the LLM is given the top gathered context to synthesize an answer. Per-pipeline AI provider configurable. See [docs/PIPELINES.md#1-auto-answer-pipeline](docs/PIPELINES.md).
-- **FAQ audit pipeline** — A scheduler (every 6h) re-evaluates approved FAQs against the live knowledge base (TranscriptKnowledge + ZoomInsights). Uses AI to judge correctness and emits verdicts: `correct` (≥0.80), `drift_detected` (0.60–0.79), `contradiction` (<0.60), or `stale`. Flagged FAQs land in `/admin/faqs/review` with `reviewStatus='pending_review'`, `flagType='auto'`, and an incremented `reviewCycle`. See [docs/PIPELINES.md#2-faq-audit-pipeline](docs/PIPELINES.md).
-- **FAQ freshness & staleness detection** — Every approved FAQ carries a `freshness_tier` (`evergreen` / `seasonal` / `volatile`) and a per-tier review interval. A daily cron auto-flags FAQs whose last-verified date exceeds the interval, opening a peer-review window on `/admin/faqs/review`. Anyone can vote `still_accurate` / `needs_update`; the threshold auto-verifies, otherwise it escalates to a moderator. `FreshnessBadge` on the public FAQ card surfaces verified-vs-under-review status. See [docs/PIPELINES.md#7-faq-freshness-pipeline](docs/PIPELINES.md).
-- **Golden Ticket — Spurti Points escalation** — A premium user-driven escalation channel. Users spend Spurti Points (SP) to bump a time-sensitive query to the top of the admin queue (higher SP = higher priority). SP is consumed on submission; a 48h cooldown blocks repeat submissions. Admins resolve or reject — no penalty, no ban, just a single unified cooldown rule. Includes a live Escalation Queue (right column on `/golden`) sorted by SP spend, anonymous to non-admin viewers. Toggleable from `/admin/features`.
-- **Batch management + public guest FAQ portal** — FAQs, categories, and analytics are scoped to a `Batch` (cohort, term, program). A first-class `Category` model replaces the old free-text field. Guests land on `/explore/select` to pick a batch, then browse the public FAQ at `/faq` with no account required. Admin can create/archive batches and promote FAQs between them. See [docs/BATCH_MANAGEMENT_PLAN.md](docs/BATCH_MANAGEMENT_PLAN.md).
-- **Schema-driven context fields per support category** — Each support category (`internet`, `camera`, `microphone`, `device`, `power`, `other`) has an admin-editable schema of context fields (text, textarea, number, date, boolean, dropdown). Admins add, edit, reorder, or archive fields from `/admin/support/categories` without redeploying. The frontend renders dynamic inputs from the live schema. See [docs/SCHEMA_DRIVEN_CONTEXT_PLAN.md](docs/SCHEMA_DRIVEN_CONTEXT_PLAN.md).
-- **Soft-delete with anonymization** — Deleting a user never hard-deletes their records. The account is anonymised: `isDeleted=true`, `deletedAt` timestamp, `name` becomes `Deleted User`, `email` is rewritten to a non-routable placeholder, `password` is replaced with a random UUID to break login. All posts, comments, votes, reputation logs, and audit trail entries remain intact — preserving referential integrity, attribution history, and regulatory compliance.
-
-Other capabilities: semantic hybrid search, community Q&A board, reputation system + badges + leaderboard, SpillTheTea event-driven notifications, per-user Zoom OAuth, RAG-powered `/ask-ai` assistant with image + file attachments, soft user lifecycle, experimental feature flags, support tickets (troubleshoot → admin triage → resolution).
-
----
-
-## Admin Dashboard
-
-The admin panel at `/admin` (mounted at `/api/admin/*`) provides telemetry, moderation, and operational control. Key areas:
-
-- **Telemetry & analytics** — live stats, FAQ growth, top categories, search insights, user-activity charts, activity feed, failed-query analytics, unresolved-search tracker
-- **Operational pages** — AdminDashboard, AdminFAQs, FaqReview, AdminFAQAudit, AdminAutoAnswerQueue, AdminCommunity, AdminUsers, AdminModeration, AdminZoomMeetings, AdminZoomInsights, AdminLeaderboard, AdminUnresolvedSearch, AdminAISettings, AdminSettings, AdminLogin
-- **Moderation** — every ban, suspend, warn, and soft-delete recorded in `ModerationLog`; every reputation change (+2 upvote, +5 accepted answer, -2/-5 on removal) recorded in `ReputationLog`
-- **AI pipeline visibility** — unified `PipelineResult` collection (30-day TTL) for both auto-answer and audit outcomes; Zoom health endpoint reports OAuth/API circuit state, cache hit rate, failing-meetings count, dead-letter count, pending-retry count; Prometheus metrics at `/api/metrics` (search latency, cache hits, RAG duration, queue depth)
-
-For the full admin route map and per-page behaviour, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
----
-
-## User Experience
-
-The user-facing app (`/`, `/faq`, `/community`, `/saved`, `/account`, `/leaderboard`) gives authenticated users full participation in the knowledge loop:
-
-- **Discover** — hybrid semantic + keyword search at `/api/search` (public), semantic suggestions at `/api/search/suggest`, category browsing
-- **Ask the community** — post creation with Zod validation, debounced duplicate detection against the FAQ base (banner + block on match), auto-normalised tags, Cloudinary image attachments
-- **Engage** — upvotes with reputation-farming prevention (reverses on removal), bookmarks at `/saved`, nested comment threads with optimistic UI, accept-answer (locks verified/expert comments from edit), edit/delete own comments, share via clipboard, report and flag-outdated
-- **Notifications** — in-app bell, SpillTheTea event stream (`post_answered`, `post_deleted`, etc.), per-event-type settings, email + SMS delivery
-- **Reputation** — points for accepted answers, badges at thresholds, expert promotion by peer vote, public leaderboard
-- **AI assistant** — RAG-powered `/ask-ai` (5/day anonymous quota via localStorage, unlimited for authenticated users), sources cited, **accepts file and image attachments (max 4 files, 10 MB each) — images sent as vision input, text files inlined into the prompt**
-- **Zoom integration** — per-user OAuth from `/account`, manual `.vtt` / `.txt` / raw-text upload, last-synced status card, no admin required
-- **Search feedback** — "Report missing FAQ" on zero results, admin-promotable to FAQ
-
-For per-route behaviour and field schemas, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
----
-
-## Project Structure
-
+Default admin credentials (after seeding):
 ```
-Crowd Source FAQ/
-├── apps/
-│   ├── backend/       # Express + TypeScript API
-│   └── frontend/      # React + Vite SPA
-├── docs/              # Full documentation      
-└── run.sh             # Local dev runner (env setup, ngrok, backend + frontend)
+Email:    admin@vins.in
+Password: Admin@123456
 ```
 
 ---
 
 ## Environment Variables
 
-Required: `MONGODB_URI`, `JWT_SECRET`
-Optional: at least one AI provider key (`ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `XAI_API_KEY` / `MINIMAX_API_KEY`), Zoom OAuth credentials, `CLOUDINARY_*`, `SENTRY_DSN`, Twilio + SMTP for notifications, `UPSTASH_REDIS_*`
-
-See [docs/ARCHITECTURE.md#10-env-variables-reference](docs/ARCHITECTURE.md#10-env-variables-reference) for the full list.
+`.env` (project root):
+```
+PORT=5000
+NODE_ENV=development
+MONGO_URI=mongodb+srv://<user>:<pass>@<cluster>.mongodb.net/<db>
+JWT_SECRET=<long random string>
+JWT_REFRESH_SECRET=<different long random string>
+FRONTEND_URL=http://localhost:5173
+OPENROUTER_API_KEY=sk-or-...
+```
 
 ---
 
-## License
+## Features
 
-[MIT](./LICENSE) © 2026 vicharanashala
+### FAQ Page
+
+The FAQ page is the primary knowledge base for VINS interns.
+
+- **Search** — live full-text search across all questions and answers; results update as you type
+- **Category filter** — sticky left sidebar lists all FAQ categories; clicking one filters to that category only; multi-select is supported
+- **Collapsible Q&A** — each question expands in place to reveal its answer; animated open/close transition
+- **Result count** — shows how many answers match the current search/filter combination
+- **Dead-end logging** — when a logged-in user searches and gets zero results, the query is silently recorded after 800 ms for admin analysis (see Search Gap Tracker)
+- **Yaksha AI Chatbot** — floating chat bubble in the bottom-right corner; see the Chatbot section below
+
+---
+
+### Yaksha AI Chatbot
+
+A floating chat assistant available on the FAQ page, powered by OpenRouter.
+
+- **Persistent chat window** — opens as a 360×480 px card anchored to the bottom-right; can be minimised without losing message history
+- **Context-aware** — sends the last 10 messages as history with every request so Yaksha can follow a multi-turn conversation
+- **Specialised persona** — the system prompt scopes Yaksha to VINS internship topics only
+- **Rate limited** — 20 requests per 10 minutes per user to prevent abuse
+- **Error resilience** — network or API errors surface as an inline assistant message rather than crashing the UI
+
+---
+
+### Community Forum
+
+The main discussion space for interns to post questions, share updates, and help each other.
+
+**Post list:**
+- Paginated list of posts sorted by newest or top-voted
+- Each post card shows title, description excerpt, author, tag pills, vote score, and comment count
+- Three-dot context menu on each card (uses `createPortal` to escape CSS stacking-context constraints from backdrop-filter cards)
+- Tags drawn from 18 predefined categories: About VINS, Timing & Dates, NOC, Certificate, Rosetta, Phase 1 & ViBe, Yaksha Chat, and more
+
+**Creating a post:**
+- Title (5–200 chars), description (10–5000 chars), up to 5 tags
+- **Image upload** — drag and drop a file onto the upload zone, or paste from clipboard; supported formats: JPEG, PNG, GIF, WebP; max 5 MB; MIME type validated from actual file bytes (not Content-Type header); stored with a UUID filename
+- **AI duplicate detection** — before submitting, the form optionally checks the draft against existing posts using OpenRouter; if a likely duplicate is found, a warning is shown with a link to the existing post
+- **Profanity filter** — post content is screened with the `bad-words` library on the backend before saving
+- Timed-out users cannot post; the server enforces this independently of any frontend state
+
+**Post detail:**
+- Full post body with image
+- Vote buttons (upvote/downvote); user's existing vote is pre-highlighted
+- Comment submission form at the bottom
+
+---
+
+### Forum Search
+
+A keyboard-first, Discord-style search modal accessible from anywhere in the forum.
+
+- **Trigger** — `Ctrl+K` opens the search modal; `Escape` closes it
+- **Instant results** — debounced search fires 80 ms after the last keystroke; results animate in staggered
+- **Keyword highlighting** — matching text in titles and descriptions is highlighted inline in the results list
+- **Filter pills** — five composable filters appear as clickable chips below the search bar:
+  - **From User** — type a username prefix to filter posts by author; shows a live autocomplete dropdown with avatar initials
+  - **Tag** — pick from all 18 post tags via a scrollable dropdown
+  - **Has** — filter posts that have an image, have comments, or have votes
+  - **Before / After** — date pickers to constrain the creation date range
+- **Active filter chips** — applied filters render as dismissible chips with an animated enter/exit transition
+- **Dead-end tracking** — if search yields zero results and the user does not correct the query within 800 ms, the query is logged as a `zero_results` dead-end; if results exist but the user clicks nothing for 15 seconds, it logs a `no_click` dead-end; both feed into the Search Gap Tracker
+
+---
+
+### Threaded Comments
+
+N-level nested comment threads on every post.
+
+- **Unlimited nesting** — comments can be nested up to depth 8; beyond that, replies are appended at depth 8
+- **Indentation** — each level is indented by 16 px (capped at 64 px) with a left-border accent line
+- **Sorting** — comments are sorted by vote score descending, then by creation time ascending, so the most helpful replies surface first
+- **Collapsing** — root-level comment threads can be collapsed/expanded with a toggle button
+- **Voting** — each comment has independent upvote/downvote buttons; score updates in real time
+- **Reply composer** — clicking "Reply" on any comment opens an inline textarea below that comment
+- **Timeout feedback** — if a user is timed out, submitting a comment returns a friendly message showing how many minutes remain
+
+---
+
+### @Mentions
+
+Discord-style @mention system in comment input fields.
+
+- **Trigger** — type `@` followed by at least one character to open the autocomplete dropdown
+- **Autocomplete** — debounced search queries the user search endpoint; results appear in a glass-panel dropdown with:
+  - A "Members" header label
+  - 36 px avatar circle showing the user's initial
+  - Bold username on the first line
+  - `#publicId` (6-digit ID) in muted text on the second line
+  - Accent left-border and tinted background on the hovered row
+- **Selection** — uses `onMouseDown` (not `onClick`) so the textarea does not blur before the selection registers
+- **Stored mentions** — up to 10 unique mentions per comment are resolved server-side (case-insensitive) and saved to the comment record
+- **Highlight rendering** — when viewing a comment, all `@username` tokens are rendered as purple highlighted spans
+- **Notifications** — each mentioned user receives an instant notification
+
+---
+
+### Real-time Notifications
+
+Push notifications delivered via Socket.io without any page refresh.
+
+- **Notification types:**
+  - `reply` — fired when someone replies to your comment
+  - `mention` — fired when your `@username` appears in a new comment
+  - `admin_message` — fired when an admin applies a timeout to your account
+- **Bell icon** — in the navbar; shows a red unread-count badge when there are unread notifications
+- **Dropdown** — clicking the bell opens a list of the last 30 notifications; each entry shows a type-specific icon (chat bubble for reply, @ sign for mention, shield for admin), the actor's username, a relative timestamp, and the post title
+- **Click-to-navigate** — clicking a notification navigates to the relevant post and marks the notification read
+- **Mark all read** — single button to clear the badge
+- **Self-notification prevention** — notifications are never sent to the actor themselves
+- **Auto-expiry** — notifications are automatically deleted from the database after 30 days via a MongoDB TTL index
+- **Non-fatal** — a failure to create or emit a notification never blocks the underlying action (comment creation, timeout application)
+
+---
+
+### Admin Panel
+
+A protected seven-tab control panel accessible only to admin accounts.
+
+#### Dashboard
+- Summary stat cards: total users, total posts, total comments, daily registrations, daily posts, hidden posts, banned users, online users
+- Top contributing users
+- Recent activity feed
+- Posts-over-time chart
+
+#### User Management
+- Paginated, searchable user list (search by username, email, or 6-digit publicId)
+- Role filter (user / admin)
+- **Create user** — add a new account with a specified role
+- **Edit user** — change role or ban/unban with a reason
+- **Delete user** — permanently removes the account
+- **Timeout** — set a timed posting restriction (1 min to 30 days) with a reason; the targeted user receives an `admin_message` notification; supports a 10-second undo window
+
+#### Post Moderation
+- Paginated list of all posts including hidden ones
+- **Hide/restore** — soft-hides a post from public view (records who hid it and when); 10-second undo supported
+- **Archive/unarchive** — marks a post as archived; 10-second undo supported
+- **Hard delete** — permanently removes the post along with all its comments and votes; no undo
+- Search by title or content
+
+#### FAQ Management
+- Full CRUD for FAQ categories and individual Q&A items
+- **Add category** — creates a new top-level FAQ section
+- **Add question** — appends a question + answer under any category
+- **Edit question** — inline modal with question and answer textarea fields
+- **Delete** — confirmation dialog before removal; every mutation is logged to the audit log
+- Changes are reflected on the public FAQ page immediately
+
+#### Log Viewer
+- Paginated audit log of all significant platform events
+- 11-column table: Severity, Timestamp, Category, Action, User, Target, Target Type, Path, Status Code, Duration, IP
+- Filter by category (auth, post, comment, vote, admin, system, security) and severity level
+- Text search across action and user fields
+- Logs are append-only; no delete or update endpoints exist; auto-expire after 90 days
+
+#### Search Gap Tracker
+
+Surfaces failed searches to help admins identify gaps in FAQ and forum content.
+
+- **Summary cards:** dead-end searches this week, distinct clusters, unresolved clusters, resolved this month
+- **Dead-end sources** — queries are collected from two places: the FAQ page (zero-result text searches) and the Forum Search modal (zero-result searches and no-click outcomes); both log a normalised query along with a session ID for deduplication
+- **AI clustering** — a "Run Clustering" button sends up to 100 unprocessed dead-end queries to Claude 3 Haiku via OpenRouter; the model groups them into human-readable topic clusters (e.g. "Certificate download process", "Phase 1 timeline"); clusters are created or updated automatically with query counts and trend indicators
+- **Cluster cards** — each cluster shows its label, total query count, first/last seen timestamps, and a trend indicator (↑ trending up, → stable, ↓ trending down)
+- **Sample queries** — up to 3 example queries shown per cluster; expandable to show all
+- **Status management** — per-cluster status can be set to Unresolved, In Progress, or Resolved via a dropdown; persisted immediately
+- **Filter bar** — filter clusters by status
+- **Pagination** — 20 clusters per page
+
+#### Sentiment Pulse
+
+Tracks the emotional health of the community over time using AI-powered sentiment scoring.
+
+- **Score display** — a 0–100 score computed as a recency-weighted average of sentiment scores on posts in the selected time window; colour-coded from green (Thriving, ≥80) → teal (Good) → grey (Neutral) → amber (Stressed) → red (Distressed, <20); accompanied by an emoji label
+- **Time windows** — 5 min, 15 min, 1 h, 6 h, 24 h, 3 d, 7 d, 30 d; switching windows re-fetches instantly
+- **Emotion breakdown** — a stacked horizontal bar showing the percentage split across five labels: positive, neutral, negative, anxious, frustrated; each segment is colour-coded with a legend below
+- **Trend sparkline** — a mini bar chart visualising how the score has moved across the selected window
+- **Run Analysis** — triggers background AI sentiment analysis on any posts or comments not yet scored; auto-refreshes after 10 seconds
+- **Alerts section** — lists sentiment events triggered by the alert evaluator:
+  - `sentiment_drop` fires when the current window score drops by the configured threshold compared to the previous window
+  - `sentiment_spike` fires when a 3-day sub-window score exceeds 85
+  - Duplicate alerts within 48 hours are suppressed
+  - Unacknowledged alerts are highlighted in red with an Acknowledge button
+  - Acknowledged alerts show the admin's username and optional note
+
+---
+
+### Discord-style Member Panel
+
+An admin-only sidebar on the Forum page, visible at the `xl` breakpoint (≥1280 px wide).
+
+- Fixed to the right edge of the viewport, 240 px wide, positioned below the navbar
+- **Member list** — shows all users with avatar initials; green dot for currently online users; shield icon for admins; ban/timeout badges where applicable
+- **Search** — debounced 300 ms search across usernames
+- **Pagination** — load-more button to fetch additional pages
+- **Inline moderation row** — clicking a member reveals quick-action buttons:
+  - **Timeout** — opens `TimeoutDialog` with presets (5 m, 15 m, 1 h, 6 h, 1 d) and a custom minutes field plus a reason field
+  - **Remove timeout** — one-click lift of an active timeout
+  - **Ban / Unban** — toggles the user's banned status
+- **Undo toast** — after a timeout or ban, a 10-second countdown toast with an Undo button appears
+
+---
+
+### UndoToken System
+
+A short-window undo mechanism for reversible admin actions.
+
+- When an admin hides a post, archives a post, or times out a user, the server snapshots the affected document fields and creates an `UndoToken` (UUID, 10-second TTL)
+- The token is returned in the API response; the frontend displays a countdown banner
+- Within 10 seconds, clicking Undo calls `POST /api/admin/undo`; the server validates the token (unused, not expired, same admin), restores the snapshot, and marks the token used
+- MongoDB TTL index auto-deletes expired tokens — no manual cleanup needed
+- Tokens are bound to the issuing admin; another admin cannot use them
+
+---
+
+### Sentiment Analysis (Background Job)
+
+Every post and comment can be analysed for emotional tone.
+
+- Uses **Claude 3 Haiku** via OpenRouter with a tight JSON-only system prompt
+- Returns a `score` (−1.0 to +1.0) and a `label` (positive / neutral / negative / anxious / frustrated)
+- Stored as a `sentiment` subdocument on each Post and Comment
+- Short question-only texts (under 10 words ending in `?`) are skipped to reduce noise
+- On API failure, marks the document `pending`, waits 5 seconds, and retries once before giving up with `unanalyzed`
+- Recency-weighted averaging gives more recent posts a higher influence on the overall score
+
+---
+
+### Navbar
+
+- **Live clock** — displays current time (HH:MM:SS), date, and the user's detected timezone; updates every second
+- **Navigation links** — FAQ, Forum, and Admin (admin-only); active link is highlighted
+- **Theme toggle** — sun/moon icon switches between light and dark mode
+- **Notification bell** — visible when logged in; shows unread count badge
+- **User pill** — shows avatar initial, username, and Admin badge if applicable
+- **Mobile menu** — hamburger button collapses the nav into a slide-down drawer on small screens
+
+---
+
+### Light/Dark Theme
+
+- CSS custom property–based theming; `.dark` class toggled on `<html>` by `ThemeContext`
+- **Light mode** — white/off-white backgrounds with subtle indigo accents
+- **Dark mode** — pure black base (`#000000`), very dark primary (`#0a0a0a`), neutral grey borders and text with no blue tint
+- **Liquid glass UI** — fixed four-blob radial gradient backdrop (indigo, purple, green, indigo) on the body; cards, buttons, and inputs use `backdrop-filter: blur(24px) saturate(160%)` with semi-transparent backgrounds
+- **Fonts** — Space Grotesk for headings (h1–h6), Montserrat for body text; both loaded from Google Fonts
+
+---
+
+### Footer
+
+- Brand section with links to samagama.in and vicharanashala.ai
+- Platform navigation links
+- **Legal modals** — Privacy Policy, Terms of Service, and Community Guidelines open as in-page overlay modals without navigating away
+
+---
+
+## Authentication (Brief Overview)
+
+- JWT access token (15 min) and refresh token (7 days) stored in httpOnly cookies
+- CSRF double-submit pattern for all mutating requests
+- 5 failed login attempts trigger a 15-minute account lock
+- Axios interceptor handles silent token refresh on 401
+
+---
+
+## Rate Limits
+
+| Endpoint | Window | Max |
+|---|---|---|
+| Login / Register | 15 min | 10 |
+| Create post | 60 min | 15 |
+| Create comment | 10 min | 30 |
+| Chatbot | 10 min | 20 |
+| Duplicate check | 1 min | 10 |
+| User mention search | 1 min | 30 |
+| Image upload | 1 min | 10 |
+| Forum search | 1 min | 60 |
+
+---
+
+## Known Limitations
+
+- Vite dev server does not proxy `/uploads` — uploaded images will 404 when viewed from `localhost:5173` in development. Open them directly at `http://localhost:5000/uploads/<filename>`, or add `/uploads` to the Vite proxy config.
+- EXIF/metadata stripping is not implemented for uploaded images (would require `sharp`).
